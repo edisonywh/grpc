@@ -29,6 +29,26 @@ defmodule GRPC.Transport.HTTP2 do
     }
   end
 
+  @spec server_trailers(integer, String.t(), [Google.Protobuf.Any.t()] | nil) :: map
+  def server_trailers(status, message, details) when is_list(details) and details != [] do
+    base_trailers = server_trailers(status, message)
+
+    google_status = %Google.Rpc.Status{
+      code: status,
+      message: message,
+      details: details
+    }
+
+    encoded_details = Base.encode64(Google.Rpc.Status.encode(google_status), padding: false)
+    Map.put(base_trailers, "grpc-status-details-bin", encoded_details)
+  end
+
+  def server_trailers(status, message, details) when is_list(details) and details == [] do
+    server_trailers(status, message)
+  end
+
+  def server_trailers(status, message, nil), do: server_trailers(status, message)
+
   @doc """
   Now we may not need this because gun already handles the pseudo headers.
   """
@@ -151,7 +171,25 @@ defmodule GRPC.Transport.HTTP2 do
     {key, URI.decode(val)}
   end
 
+  defp decode_reserved({"grpc-status-details-bin" = key, val}) do
+    {key, decode_status_details(val)}
+  end
+
   defp decode_reserved(kv), do: kv
+
+  @spec decode_status_details(String.t()) :: [Google.Protobuf.Any.t()] | nil
+  def decode_status_details(encoded_details) when is_binary(encoded_details) do
+    try do
+      encoded_details
+      |> Base.decode64!(padding: false)
+      |> Google.Rpc.Status.decode()
+      |> Map.get(:details, [])
+    rescue
+      _ -> nil
+    end
+  end
+
+  def decode_status_details(_), do: nil
 
   defp is_reserved_header(":" <> _), do: true
   defp is_reserved_header("grpc-" <> _), do: true

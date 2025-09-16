@@ -182,7 +182,12 @@ defmodule GRPC.Client.Adapters.Mint.StreamResponseProcess do
     if status == GRPC.Status.ok() do
       {type, decoded_trailers}
     else
-      rpc_error = %GRPC.RPCError{status: status, message: decoded_trailers["grpc-message"]}
+      details = decoded_trailers["grpc-status-details-bin"]
+      rpc_error = if details do
+        %GRPC.RPCError{status: status, message: decoded_trailers["grpc-message"], details: details}
+      else
+        %GRPC.RPCError{status: status, message: decoded_trailers["grpc-message"]}
+      end
       {:error, rpc_error}
     end
   end

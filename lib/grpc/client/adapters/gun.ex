@@ -243,11 +243,17 @@ defmodule GRPC.Client.Adapters.Gun do
               {:response, headers, :fin}
 
             _ ->
-              {:error,
-               GRPC.RPCError.exception(
-                 String.to_integer(headers["grpc-status"]),
-                 headers["grpc-message"]
-               )}
+              status = String.to_integer(headers["grpc-status"])
+              message = headers["grpc-message"]
+              details = headers["grpc-status-details-bin"]
+
+              error = if details do
+                GRPC.RPCError.exception(status, message, details)
+              else
+                GRPC.RPCError.exception(status, message)
+              end
+
+              {:error, error}
           end
         else
           {:error,
@@ -262,11 +268,17 @@ defmodule GRPC.Client.Adapters.Gun do
           headers = GRPC.Transport.HTTP2.decode_headers(headers)
 
           if headers["grpc-status"] && headers["grpc-status"] != "0" do
-            {:error,
-             GRPC.RPCError.exception(
-               String.to_integer(headers["grpc-status"]),
-               headers["grpc-message"]
-             )}
+            status = String.to_integer(headers["grpc-status"])
+            message = headers["grpc-message"]
+            details = headers["grpc-status-details-bin"]
+
+            error = if details do
+              GRPC.RPCError.exception(status, message, details)
+            else
+              GRPC.RPCError.exception(status, message)
+            end
+
+            {:error, error}
           else
             {:response, headers, :nofin}
           end
@@ -453,7 +465,13 @@ defmodule GRPC.Client.Adapters.Gun do
     if status == GRPC.Status.ok() do
       :ok
     else
-      {:error, %GRPC.RPCError{status: status, message: trailers["grpc-message"]}}
+      details = trailers["grpc-status-details-bin"]
+      error = if details do
+        %GRPC.RPCError{status: status, message: trailers["grpc-message"], details: details}
+      else
+        %GRPC.RPCError{status: status, message: trailers["grpc-message"]}
+      end
+      {:error, error}
     end
   end
 

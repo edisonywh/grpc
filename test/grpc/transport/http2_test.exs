@@ -125,4 +125,83 @@ defmodule GRPC.Transport.HTTP2Test do
     assert %{"grpc-message" => "Unknown%20error"} =
              HTTP2.server_trailers(Status.unknown(), "Unknown error")
   end
+
+  describe "server_trailers/3 with error details" do
+    test "includes grpc-status-details-bin when details are provided" do
+      details = [
+        Google.Protobuf.Any.new(%Google.Rpc.ErrorInfo{
+          reason: "QUOTA_EXCEEDED",
+          domain: "googleapis.com"
+        })
+      ]
+
+      trailers = HTTP2.server_trailers(Status.resource_exhausted(), "Quota exceeded", details)
+
+      assert trailers["grpc-status"] == "8"
+      assert trailers["grpc-message"] == "Quota%20exceeded"
+      assert String.length(trailers["grpc-status-details-bin"]) > 0
+    end
+
+    test "does not include grpc-status-details-bin when details are nil" do
+      trailers = HTTP2.server_trailers(Status.not_found(), "Not found", nil)
+
+      assert trailers["grpc-status"] == "5"
+      assert trailers["grpc-message"] == "Not%20found"
+      refute Map.has_key?(trailers, "grpc-status-details-bin")
+    end
+
+    test "does not include grpc-status-details-bin when details are empty list" do
+      trailers = HTTP2.server_trailers(Status.not_found(), "Not found", [])
+
+      assert trailers["grpc-status"] == "5"
+      assert trailers["grpc-message"] == "Not%20found"
+      refute Map.has_key?(trailers, "grpc-status-details-bin")
+    end
+  end
+
+  describe "decode_status_details/1" do
+    test "decodes valid status details" do
+      # Create a google.rpc.Status with details
+      google_status = %Google.Rpc.Status{
+        code: Status.not_found(),
+        message: "Not found",
+        details: [
+          Google.Protobuf.Any.new(%Google.Rpc.ErrorInfo{
+            reason: "USER_NOT_FOUND",
+            domain: "myservice.com"
+          })
+        ]
+      }
+
+      encoded = Base.encode64(Google.Rpc.Status.encode(google_status), padding: false)
+      decoded_details = HTTP2.decode_status_details(encoded)
+
+      assert length(decoded_details) == 1
+      assert is_struct(hd(decoded_details), Google.Protobuf.Any)
+    end
+
+    test "returns nil for invalid encoded details" do
+      assert HTTP2.decode_status_details("invalid-base64") == nil
+    end
+
+    test "returns nil for non-string input" do
+      assert HTTP2.decode_status_details(123) == nil
+    end
+  end
+
+  test "decode_headers/2 decodes grpc-status-details-bin" do
+    details = [
+      Google.Protobuf.Any.new(%Google.Rpc.ErrorInfo{
+        reason: "QUOTA_EXCEEDED",
+        domain: "googleapis.com"
+      })
+    ]
+
+    trailers = HTTP2.server_trailers(Status.resource_exhausted(), "Quota exceeded", details)
+    decoded_trailers = HTTP2.decode_headers(trailers)
+
+    assert decoded_trailers["grpc-status"] == "8"
+    assert decoded_trailers["grpc-message"] == "Quota exceeded"
+    assert length(decoded_trailers["grpc-status-details-bin"]) == 1
+  end
 end

@@ -292,7 +292,7 @@ end
   - [Bidirectional-streaming](https://grpc.io/docs/what-is-grpc/core-concepts/#bidirectional-streaming-rpc)
 - [HTTP Transcoding](https://cloud.google.com/endpoints/docs/grpc/transcoding)
 - [TLS Authentication](https://grpc.io/docs/guides/auth/#supported-auth-mechanisms)
-- [Error Handling](https://grpc.io/docs/guides/error/)
+- [Error Handling](https://grpc.io/docs/guides/error/) with support for [rich error details](https://grpc.io/docs/guides/error/#richer-error-model)
 - [Interceptors](https://grpc.io/docs/guides/interceptors/)
 - [Connection Backoff](https://github.com/grpc/grpc/blob/master/doc/connection-backoff.md)
 - [Data Compression](https://grpc.io/docs/guides/compression/)
